@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Face Overlay Pro</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils"></script>
+
+<style>
+  body {
+    margin: 0;
+    background: black;
+    color: white;
+    font-family: Arial;
+    text-align: center;
+  }
+
+  video, canvas {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .controls {
+    position: fixed;
+    bottom: 20px;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    z-index: 10;
+  }
+
+  button, input {
+    padding: 10px;
+    border-radius: 10px;
+    border: none;
+  }
+
+  button {
+    background: #00c853;
+    color: white;
+  }
+
+  #status {
+    position: fixed;
+    top: 10px;
+    width: 100%;
+    font-size: 14px;
+    color: #0f0;
+    z-index: 20;
+  }
+</style>
+</head>
+
+<body>
+
+<div id="status">Clique em "Ativar Câmera"</div>
+
+<video id="video" autoplay playsinline muted></video>
+<canvas id="canvas"></canvas>
+
+<div class="controls">
+  <input type="file" id="upload" accept="image/png, image/jpeg">
+  <button onclick="startCamera()">📷 Ativar Câmera</button>
+  <button onclick="takePhoto()">📸 Foto</button>
+</div>
+
+<script>
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const statusText = document.getElementById("status");
+
+let faceImg = new Image();
+
+// Upload imagem
+document.getElementById("upload").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (file) {
+    faceImg.src = URL.createObjectURL(file);
+  }
+});
+
+// Iniciar câmera (AGORA COM BOTÃO)
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user" },
+      audio: false
+    });
+
+    video.srcObject = stream;
+
+    video.onloadedmetadata = () => {
+      video.play();
+      statusText.innerText = "Câmera ativada ✅";
+      startDetection();
+    };
+
+  } catch (err) {
+    console.error(err);
+    statusText.innerText = "Erro ao acessar câmera ❌";
+  }
+}
+
+// Detector
+function startDetection() {
+  const faceDetection = new FaceDetection({
+    locateFile: (file) => {
+      return `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`;
+    }
+  });
+
+  faceDetection.setOptions({
+    model: 'short',
+    minDetectionConfidence: 0.6
+  });
+
+  faceDetection.onResults(results => {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    if (results.detections.length > 0 && faceImg.src) {
+      results.detections.forEach(det => {
+        const box = det.boundingBox;
+
+        let x = box.xCenter * canvas.width - (box.width * canvas.width)/2;
+        let y = box.yCenter * canvas.height - (box.height * canvas.height)/2;
+        let w = box.width * canvas.width;
+        let h = box.height * canvas.height;
+
+        y -= h * 0.15;
+        h *= 1.3;
+        w *= 1.1;
+
+        ctx.drawImage(faceImg, x, y, w, h);
+      });
+    }
+  });
+
+  const camera = new Camera(video, {
+    onFrame: async () => {
+      await faceDetection.send({image: video});
+    }
+  });
+
+  camera.start();
+}
+
+// Tirar foto
+function takePhoto() {
+  const link = document.createElement("a");
+  link.download = "foto.png";
+  link.href = canvas.toDataURL();
+  link.click();
+}
+</script>
+
+</body>
+</html>
